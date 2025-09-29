@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Previsão de Preços com ML</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        body { font-family: sans-serif; max-width: 900px; margin: 0 auto; padding: 20px; background-color: #f4f4f9; }
+        .container { background-color: white; padding: 30px; border-radius: 10px; box-shadow: 0 6px 12px rgba(0, 0, 0, 0.15); margin-bottom: 30px; }
+        h1, h2 { text-align: center; color: #1a1a40; }
+        #inputForm { display: flex; justify-content: center; gap: 20px; margin-bottom: 30px; align-items: center; }
+        label, input, button { padding: 12px; border-radius: 6px; }
+        input[type="number"] { border: 1px solid #ccc; width: 80px; text-align: center; }
+        button { background-color: #5d5d81; color: white; border: none; cursor: pointer; transition: background-color 0.3s; font-weight: bold; }
+        button:hover { background-color: #4a4a6e; }
+        #resultado { margin-top: 20px; padding: 15px; border-top: 2px solid #e0e0e0; font-size: 1.1em; }
+        .chart-container { height: 450px; }
+        .info-box { background-color: #f0f8ff; padding: 15px; border-radius: 5px; border-left: 5px solid #007bff; margin-bottom: 15px; }
+        .predicted { color: #28a745; font-weight: bold; }
+        #retrainButton { background-color: #ff8800; }
+        #retrainButton:hover { background-color: #cc6600; }
+        #mlStatus { margin-bottom: 20px; }
+    </style>
+</head>
+<body>
+    <h1>Painel de Previsão de Preços de Ações (ML)</h1>
+
+    <div class="container">
+        <h2>Ação: <span id="tickerName">Carregando...</span></h2>
+        
+        <div id="mlStatus" class="info-box" style="text-align: left; background-color: #e6f7ff; border-color: #0099e6;">
+            <p><strong>Status do Modelo:</strong> Treinado com sucesso! (MSE: <span id="modelMSE">---</span>)</p>
+            <p><strong>Versão (MLflow ID):</strong> <span id="mlflowID">---</span></p>
+        </div>
+        
+        <div style="text-align: center; margin-bottom: 20px;">
+            <button id="retrainButton" onclick="retrainModel()">Retreinar Modelo (Atualizar Dados)</button>
+            <div id="retrainStatus" style="margin-top: 10px;"></div>
+        </div>
+        
+        <div id="loading" style="text-align: center; color: #007bff; display: none; font-size: 1.2em;">Processando previsão...</div>
+
+        <form id="inputForm">
+            <label for="dias">Prever próximos dias:</label>
+            <input type="number" id="dias" value="5" min="1" max="30" required>
+            <button type="submit">Atualizar Previsão</button>
+        </form>
+
+        <div id="resultado">
+            <div class="info-box">
+                <p><strong>Último Fechamento Registrado (<span id="lastData">---</span>):</strong> R$ <span id="lastPrice">---</span></p>
+                <p><strong>Previsão para o Próximo Dia Útil:</strong> R$ <span id="nextPrediction" class="predicted">---</span></p>
+            </div>
+        </div>
+
+        <div class="chart-container">
+            <canvas id="predictionChart"></canvas>
+        </div>
+    </div>
+
+    <script>
+        const form = document.getElementById('inputForm');
+        const chartCtx = document.getElementById('predictionChart').getContext('2d');
+        let predictionChart;
+
+        const formatCurrency = (value) => value.toFixed(2).replace('.', ',');
+
+        // Função para retreinar o modelo via AJAX
+        async function retrainModel() {
+            const button = document.getElementById('retrainButton');
+            const statusDiv = document.getElementById('retrainStatus');
+
+            button.disabled = true;
+            statusDiv.textContent = 'Treinando... Por favor, aguarde alguns segundos.';
+            statusDiv.style.color = '#ff8800';
+
+            try {
+                const response = await fetch('/api/retrain', { method: 'POST' });
+                const result = await response.json();
+
+                if (response.ok) {
+                    statusDiv.textContent = 'SUCESSO: ' + result.mensagem;
+                    statusDiv.style.color = '#28a745';
+                    
+                    // Recarrega a previsão para mostrar o novo modelo
+                    fetchPrediction(document.getElementById('dias').value); 
+                } else {
+                    statusDiv.textContent = 'FALHA: ' + result.mensagem;
+                    statusDiv.style.color = '#dc3545';
+                }
+            } catch (error) {
+                statusDiv.textContent = 'Erro de rede ao retreinar. Verifique o console.';
+                statusDiv.style.color = '#dc3545';
+                console.error('Erro de rede:', error);
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+
+        async function fetchPrediction(dias) {
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('nextPrediction').textContent = '...';
+            document.getElementById('tickerName').textContent = 'Processando...';
+
+            try {
+                const response = await fetch(`/api/predict?dias=${dias}`);
+                const data = await response.json();
+
+                if (data.erro) {
+                    alert(`Erro interno no servidor. Mensagem: ${data.mensagem}`);
+                    return;
+                }
+
+                // 1. Atualiza os dados de texto
+                document.getElementById('tickerName').textContent = `${data.ticker} (Modelo Simples)`;
+                document.getElementById('lastData').textContent = data.data_inicial;
+                document.getElementById('lastPrice').textContent = formatCurrency(data.ultimo_preco);
+                document.getElementById('nextPrediction').textContent = formatCurrency(data.previsoes[0]);
+
+                // NOVO: Atualiza o status do modelo
+                document.getElementById('modelMSE').textContent = data.mse_ultima_versao || 'N/A';
+                document.getElementById('mlflowID').textContent = data.mlflow_run_id ? data.mlflow_run_id.substring(0, 8) + '...' : 'N/A';
+                
+                // 2. Prepara os dados do gráfico
+                const labels = [];
+                for (let i = 1; i <= dias; i++) {
+                    labels.push(`Dia +${i}`);
+                }
+
+                const chartData = [data.ultimo_preco, ...data.previsoes];
+                const chartLabels = [`${data.data_inicial} (HOJE)`, ...labels];
+
+                drawChart(chartLabels, chartData);
+
+            } catch (error) {
+                console.error("Erro ao buscar previsão:", error);
+                alert("Falha ao conectar com a API ou JSON inválido.");
+            } finally {
+                document.getElementById('loading').style.display = 'none';
+            }
+        }
+
+        function drawChart(labels, data) {
+            if (predictionChart) {
+                predictionChart.destroy();
+            }
+
+            predictionChart = new Chart(chartCtx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Preço (Fechamento/Previsto)',
+                        data: data,
+                        borderColor: '#5d5d81',
+                        backgroundColor: 'rgba(93, 93, 129, 0.3)',
+                        borderWidth: 3,
+                        pointRadius: [5, ...Array(data.length - 1).fill(8)], 
+                        pointBackgroundColor: ['#1a1a40', ...Array(data.length - 1).fill('#28a745')], 
+                        fill: true,
+                        tension: 0.3
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            title: { display: true, text: 'Preço (R$)' }
+                        },
+                        x: {
+                            title: { display: true, text: 'Horizonte de Previsão' }
+                        }
+                    },
+                    plugins: {
+                        legend: { display: true }
+                    }
+                }
+            });
+        }
+
+        form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const dias = document.getElementById('dias').value;
+            fetchPrediction(dias);
+        });
+
+        // Carregar a previsão inicial ao carregar a página
+        document.addEventListener('DOMContentLoaded', () => fetchPrediction(5));
+    </script>
+</body>
+</html>

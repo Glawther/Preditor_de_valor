@@ -1,0 +1,24 @@
+# Python / Ambientes Virtuais (Pipenv/venv)
+__pycache__/
+*.pyc
+venv/
+.venv/
+.mypy_cache/
+
+# Arquivos de Dados e Machine Learning (O MAIS IMPORTANTE!)
+*.db
+*.sqlite3
+# Modelo serializado e metadados
+modelo_previsao.pkl
+model_metadata.json
+# Diretório de rastreamento do MLflow
+mlruns/ 
+# Cache do yfinance
+yfinance_cache
+
+# Arquivos de IDEs Comuns
+.vscode/
+.idea/
+
+# Flask-APScheduler
+.scheduler-state.json
