@@ -1,66 +1,60 @@
-# 📈 Painel de Previsão de Preços de Ações (MLOps com Flask)
+# Painel de Previsão de Preços de Ações
 
-Este projeto demonstra um pipeline completo de Machine Learning (MLOps) integrado a um painel web interativo. O sistema treina um modelo de Regressão Linear para prever preços de ações com base em dados históricos do mercado (usando 4 features técnicas).
+Painel web que prevê o preço de uma ação com um modelo que se mantém atualizado sozinho.
+O projeto simula um ciclo de MLOps em pequena escala: coleta dados de mercado, treina, registra
+cada versão do modelo e serve a previsão por uma API. A ação acompanhada é a ITUB4.SA.
 
-## 💡 Arquitetura e Fluxo MLOps
+## Como funciona
 
-O projeto é estruturado para simular um ciclo de MLOps:
+1. **Agendamento:** o Flask-APScheduler retreina o modelo em segundo plano, para ele acompanhar os dados novos.
+2. **Treinamento:** a aplicação baixa o histórico com o `yfinance` e treina uma regressão linear com 4 variáveis técnicas.
+3. **Versionamento:** cada treino registra no MLflow o erro quadrático médio (MSE) e o modelo gerado.
+4. **Serviço:** o Flask carrega o modelo salvo e expõe a previsão para o painel.
 
-1.  **Orquestração (APScheduler):** O agendador garante que o modelo se retreine automaticamente em segundo plano para capturar novos dados e evitar a "deriva".
-2.  **Treinamento:** A API dispara a função de coleta (`yfinance`) e treinamento (`scikit-learn`) que usa 4 features preditivas.
-3.  **Versionamento (MLflow):** Cada ciclo de treinamento registra métricas (MSE) e o modelo serializado, permitindo rastrear o desempenho de cada versão.
-4.  **Serviço:** O Flask carrega o melhor modelo salvo (`.pkl`) e expõe um endpoint de previsão para o frontend.
+## Tecnologias
 
-## 🚀 Tecnologias Utilizadas
+- Python e Flask (Application Factory)
+- pandas e scikit-learn
+- yfinance para os dados de mercado
+- MLflow para rastrear e versionar os modelos
+- Flask-APScheduler para o retreino automático
+- Chart.js para os gráficos
+- Pipenv
 
-- **Backend/API:** Python 3.x, Flask (Factory Pattern).
-- **Machine Learning:** Pandas, Scikit-learn.
-- **Coleta de Dados:** YFinance (Dados de Ações Brasileiras - ITUB4.SA).
-- **MLOps:** **MLflow** (Rastreamento e Versionamento) e **Flask-APScheduler** (Agendamento de Treinamento).
-- **Frontend:** Chart.js (Visualização de Séries Temporais).
-- **Gerenciamento de Dependências:** Pipenv.
+## Como rodar
 
-## ⚙️ Instalação e Execução
+1. Clone o repositório e instale as dependências:
 
-Siga os passos abaixo na raiz do projeto para configurar e rodar a aplicação.
+   ```bash
+   git clone https://github.com/Glawther/Preditor_de_valor.git
+   cd Preditor_de_valor
+   pipenv install
+   ```
 
-### 1. Clonar o Repositório e Instalar Dependências
+2. Inicie a aplicação, que sobe o painel e o agendador:
+
+   ```bash
+   pipenv run python run.py
+   ```
+
+3. Abra `http://127.0.0.1:5000/`.
+
+Para ver o histórico de treinos e comparar versões do modelo, abra o painel do MLflow em outro terminal:
 
 ```bash
-# 1. Clonar
-git clone [https://github.com/seuusuario/preditor-de-precos.git](https://github.com/seuusuario/preditor-de-precos.git)
-cd preditor-de-precos
-
-# 2. Instalar todas as dependências do Pipfile.lock e criar o ambiente virtual
-pipenv install
-
-2. Treinar e Versionar o Modelo (Passo Inicial MLOps)
-Você deve executar o script de treinamento pelo menos uma vez para criar o modelo (.pkl) e os arquivos de rastreamento do MLflow.
-
-Bash
-
-# Entra no shell do ambiente virtual
-pipenv shell
-
-# Executa o script de treinamento
-python data_prep.py
-3. Rodar a Aplicação (Frontend e Agendador)
-Inicie o servidor Flask e o Agendador MLOps:
-
-Bash
-
-python run.py
-Acesse a API e o painel em http://127.0.0.1:5000/.
-
-4. Acessar o Painel de MLOps (Versionamento de Modelos)
-Para ver o histórico de treinamento, o MSE e comparar versões do modelo:
-
-Mantenha o servidor Flask rodando em uma janela (porta 5000).
-
-Abra um novo terminal e execute o MLflow em uma porta diferente (5001):
-
-Bash
-
-# Não precisa de pipenv shell, o 'pipenv run' cuida disso
 pipenv run mlflow ui --port 5001
-Acesse o painel do MLflow em http://127.0.0.1:5001.
+```
+
+Ele fica em `http://127.0.0.1:5001`.
+
+## Rotas
+
+| Rota | Método | O que faz |
+| --- | --- | --- |
+| `/` | GET | Painel |
+| `/api/predict` | GET | Devolve a previsão do modelo atual |
+| `/api/retrain` | POST | Retreina o modelo na hora |
+
+## Observação
+
+Projeto de estudo. As previsões não são recomendação de investimento.
